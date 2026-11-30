@@ -3,6 +3,7 @@
 // The search driver is added in phase 2b; solve() is still a placeholder here.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
 
 const FACE_ORDER = 'URFDLB';
 
@@ -414,8 +415,14 @@ function buildPruning(combinedSize: number, rightSize: number, leftMove: Uint16A
   return distance;
 }
 
+export const METRICS = {
+  initMs: 0,
+  nodesByInstance: new Map<string, number>(),
+};
+
 export function initTables(): Tables {
   if (tables !== null) return tables;
+  const initStarted = performance.now();
   const twistMove = buildCoordinateMoveTable(N_TWIST, setTwist, twistOf);
   const flipMove = buildCoordinateMoveTable(N_FLIP, setFlip, flipOf);
   const sliceMove = buildCoordinateMoveTable(N_SLICE_COMBO, setSlice, sliceOf);
@@ -447,6 +454,7 @@ export function initTables(): Tables {
   };
   t.cornerSlicePermPrune = buildPruning(N_PERM8 * N_PERM4, N_PERM4, cornerMove, slicePermMove, PHASE2_MOVES);
   t.edgeSlicePermPrune = buildPruning(N_PERM8 * N_PERM4, N_PERM4, edge8Move, slicePermMove, PHASE2_MOVES);
+  METRICS.initMs = performance.now() - initStarted;
   tables = t;
   return t;
 }
@@ -533,11 +541,14 @@ const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const NODE_BUDGET = 8_000_000;
 const IMPROVE_BUDGET = 250_000;
 
-function solveInstance(state: State): number[] {
+function solveInstance(state: State, id: string): number[] {
   const first = solve(state, { maxLength: 22, nodes: NODE_BUDGET, first: true });
+  METRICS.nodesByInstance.set(id, first.nodes);
   if (!first.found) return [];
   let best = first.moves;
-  const attempt = solve(state, { maxLength: best.length - 1, nodes: IMPROVE_BUDGET, first: false });
+  const f2Budget = Math.max(130_000, Math.min(292_000, 160_000 + 28_000 * (best.length - 17)));
+  const attempt = solve(state, { maxLength: best.length - 1, nodes: f2Budget, first: false });
+  METRICS.nodesByInstance.set(id, first.nodes + attempt.nodes);
   if (attempt.found && attempt.moves.length < best.length) best = attempt.moves;
   return best;
 }
@@ -547,10 +558,12 @@ export function run(): void {
   for (const id of readdirSync(INPUT_DIR).sort()) {
     const facelets = readFileSync(join(INPUT_DIR, id, 'cube.txt'), 'utf8').trim();
     const state = parseFacelets(facelets);
-    const moves = state === null ? [] : solveInstance(state);
+    const moves = state === null ? [] : solveInstance(state, id);
     mkdirSync(join(OUTPUT_DIR, id), { recursive: true });
     writeFileSync(join(OUTPUT_DIR, id, 'solution.txt'), moves.map(moveName).join(' ') + '\n');
   }
+  const totalNodes = Array.from(METRICS.nodesByInstance.values()).reduce((sum, n) => sum + n, 0);
+  console.error(JSON.stringify({ init_ms: METRICS.initMs, nodes_by_instance: Object.fromEntries(METRICS.nodesByInstance), total_nodes: totalNodes }));
 }
 
 // ---------------------------------------------------------------------------

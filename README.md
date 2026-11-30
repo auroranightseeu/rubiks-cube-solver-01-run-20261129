@@ -10,6 +10,18 @@ A deterministic two-phase Rubik's Cube solver entry for make.fun's [Build the be
 
 The entry builds its coordinates, move tables, and pruning tables at runtime. Its search is bounded by node counts rather than wall-clock readings, so repeated runs produce byte-identical answers.
 
+Measured on the practice set (`grade-local`, two invocations):
+
+| Item | Value |
+|---|---:|
+| Score | `616.625` |
+| `passed` / `answered` | `1` / `10` |
+| Solution lengths | `[17,21,21,21,20,21,21,21,22,20]` |
+| Total nodes | `2.708.031` |
+| Single-run elapsed | `21.147 s` |
+| Grade-local elapsed | `47.972 s` / `45.024 s` |
+| Entry size | `28.992 B` (`du -sb`) |
+
 ## Run
 
 ```
